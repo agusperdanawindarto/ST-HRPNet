@@ -1,10 +1,10 @@
 # ST-HRPNet
 
-**Sampling, Loss and Architecture Trade-offs in Himawari-Derived Heavy Rainfall Potential Segmentation over Indonesia**
+**Sampling, Loss and Architecture Trade-offs in Himawari-Derived Heavy Rainfall Potential Segmentation: A Case Study over Indonesia**
 
 A retrospective empirical study of sparse heavy rainfall potential (HRP) pseudo-label segmentation using Himawari multispectral display imagery. ST-HRPNet (configuration D) combines mixed patch sampling and false-positive-aware optimization within a shared spatiotemporal backbone. The study evaluates the benefits and limitations of these choices rather than claiming universal architectural superiority.
 
-**Research status — 28 November 2026:** all **21/21 training runs** completed and numerically verified (seven configurations × three seeds); nine manuscript figures and three supplementary visualizations archived. Target journal: *Journal of the Indian Society of Remote Sensing* (Springer). No submission, acceptance or peer-review outcome is implied.
+**Research status — 30 November 2026:** all **21/21 training runs** completed and numerically verified (seven configurations × three seeds); nine figure-archive panels and three additional visualizations archived. The manuscript figure mapping below distinguishes the final submission from earlier archive panels. Target journal: *Journal of the Indian Society of Remote Sensing* (Springer). No submission, acceptance or peer-review outcome is implied.
 
 [Complete benchmark](experiments/V6/README.md) · [Figure archive](paper_figures/README.md) · [Run-level results](experiments/V6/all_21_runs.csv) · [Verified scene-level results](paper_figures/per_scene_verified.csv)
 
@@ -19,6 +19,8 @@ A retrospective empirical study of sparse heavy rainfall potential (HRP) pseudo-
 | Data archive | 852 image files, 142 complete timestamps, 139 candidate sequences |
 | Model input / training patch | 256 × 256 full image / 128 × 128 patch |
 | Retained sequences | 127 |
+| Archive retrieval | 12 August 2026, 03:45 UTC; filename time codes do not independently establish calendar dates |
+| Supporting product | SND (visualization only) |
 
 | Partition | Sequences | Positive-pixel fraction |
 |---|---:|---:|
@@ -27,6 +29,10 @@ A retrospective empirical study of sparse heavy rainfall potential (HRP) pseudo-
 | Test | 18 | 0.004333 |
 
 The frame-disjoint chronological protocol excludes six irregular training windows and six boundary-overlap windows. Acquisition time codes and processed-frame SHA-256 hashes show no shared processed input frames across partitions. The data still originate from a single acquisition archive, not independent weather events or dates.
+
+### Preprocessing and target audit
+
+The original display domain is approximately 90–165°E, 30°N–15°S. The Indonesia crop uses linear display-coordinate mapping, not calibrated georeferencing. Images are resized to 256 × 256 with area interpolation. Each input band is converted to grayscale, divided by 255 and rescaled between its 2nd and 98th percentiles (clipped to [0,1] when the percentiles differ). The binary HRP target uses joint RGB/HSV thresholds on the resized 8-bit display: R ≥ 145, B ≥ 110, G ≤ 140, R−G ≥ 45, B−G ≥ 20; OpenCV HSV S ≥ 50, V ≥ 80 and (H ≥ 125 or H ≤ 5). A single 2 × 2 morphological opening and 3 × 3 closing follow. Recomputing all 18 test masks and 72 final-frame input channels from the archived imagery reproduced the stored arrays exactly.
 
 ![Fig. 1 — Dataset preparation and partition](paper_figures/Fig01_dataset_partition.png)
 
@@ -52,13 +58,30 @@ The literature provides architectural and methodological context. Ronneberger et
 
 Seeds: 42, 123, 2025. B/C share training patch manifests per seed; D/E/B1/B2 share matched mixed-sampling manifests. All configurations use the same retained partitions.
 
+### Main contributions (C1–C4)
+
+| Contribution | Scope |
+|---|---|
+| C1 — Sampling characterization | Balanced and mixed sampling versus random sampling on the shared recurrent backbone |
+| C2 — Objective characterization | Matched balanced and mixed patch manifests; composite loss trade-offs |
+| C3 — Architecture comparison | Task-matched single-frame 2D and Conv3D alternatives; overlap, ranking and model cost |
+| C4 — Decision-stage evaluation | Fixed and validation-selected thresholds on frozen checkpoints |
+
 ## 3. ST-HRPNet architecture and optimization
 
 ![Fig. 4 — ST-HRPNet learning framework](paper_figures/Fig04_ST_HRPNet.png)
 
 The recurrent backbone employs a time-distributed separable-convolution encoder (16/32/64 channels), a 128-channel ConvLSTM bottleneck, and a skip-connected decoder using final-frame encoder features. The evaluated strategies are S1: mixed sampling (900 random and 900 positive-centered patch draws), and S2: FP-aware composite loss (0.60 WBCE + 0.35 Dice + 0.05 FP). No-FP controls use 0.65 WBCE + 0.35 Dice.
 
-Training uses 1,800 patches, 448 common validation patches, Adam (learning rate 0.0001), global batch size 8, up to 40 epochs, early-stopping patience 10 and two Tesla T4 GPUs with mixed float16 and float32 outputs (also float32 recurrence in ST-HRPNet). Checkpoints and thresholds are selected using validation data only. Test evaluation uses frozen checkpoints at fixed 0.50 and validation-selected thresholds.
+Training uses 1,800 patches, 448 common validation patches, Adam (learning rate 0.0001), global batch size 8, up to 40 epochs, early-stopping patience 10 and two Tesla T4 GPUs with mixed float16 and float32 outputs (also float32 recurrence in ST-HRPNet). Checkpoints are selected by foreground IoU at threshold 0.50 on the shared 448 validation patches. Learning-rate reduction patience is 5; training patch seed is model seed + 101, and the common validation patch seed is 244. The balanced sampler uses 65% target-centered patches with at least 16 positive pixels and center jitter up to ±32 pixels, and 35% low-positive patches (fraction ≤ 0.0005). No fallback occurred in the three verified balanced manifests.
+
+### Loss and decision protocol
+
+The positive-class weight is computed from training masks and capped at 20; the negative-class weight is one. Probabilities in the loss are clipped to [10⁻⁶, 1−10⁻⁶], with smoothing 10⁻⁶ for Dice and the FP term. Losses are reduced per example before batch averaging. The FP term is the sum of predicted non-target probability divided by the non-target pixel count plus smoothing; it is not thresholded FPR. The FP-aware objective redistributes 0.05 of the WBCE coefficient, so B/C and E/D are composite-objective comparisons rather than isolated penalty tests.
+
+On full validation images, candidate thresholds span 0.05–0.95 (step 0.01). The score is IoU + 0.20 Dice + 0.10 BA + 0.10 MCC − 0.025 |log((q+ε)/(r+ε))|, where q is predicted positive fraction, r is reference prevalence, and ε = 10⁻⁷. Candidates satisfy 0.5r ≤ q ≤ 2r; the highest-scoring valid candidate is selected, with the lower threshold resolving ties. If none is valid, the best grid score is used. Test evaluation uses frozen checkpoints at both fixed 0.50 and validation-selected thresholds. No test labels select thresholds.
+
+The 18 full test images contain 1,179,648 pixels, including 5,111 HRP-positive pixels. Confusion-derived metrics use pooled counts; AP is non-interpolated average precision. Seed mean and sample SD describe training variability, not independent events.
 
 ## 4. Complete experimental results
 
@@ -87,7 +110,7 @@ Validation-selected operating points; mean ± sample SD across three seeds for I
 | RQ3 — Architecture | D/B1/B2 | B1 has the highest mean IoU (0.4228), Dice/F1 (0.5913) and AP (0.5770). D slightly exceeds B2 in mean selected IoU. These comparisons do not isolate temporal information alone. |
 | RQ4 — Decision threshold | Fixed 0.50 vs validation-selected | Validation-selected thresholds lower mean FPR, recall and IoU for every configuration under this criterion. |
 
-The proposed ST-HRPNet does not outperform the adapted 2D U-Net. This negative result is part of the scientific contribution, not an excluded experiment.
+The proposed ST-HRPNet does not outperform the adapted 2D U-Net on mean IoU or AP. D exceeds A in all three seeds, whereas the direction of D–E differences changes across seeds. B1 exceeds D in seeds 42 and 123, but not 2025. Values in the tables are rounded directly from the archived CSV (the manuscript has minor last-digit display differences for E Dice SD and B2 AP mean; see the numerical archive). This negative result is part of the scientific contribution, not an excluded experiment.
 
 ### Observed training cost
 
@@ -117,21 +140,29 @@ AP is non-interpolated average precision, independent of the binary decision thr
 
 ## 5. Qualitative test predictions and scene-level audit
 
-![Fig. 7 — Qualitative predictions](paper_figures/Fig07_qualitative_masks.png)
+### Final manuscript figure mapping
 
-![Fig. 8 — Segmentation error maps](paper_figures/Fig08_error_maps.png)
+The final submission uses Fig. 7 for full-domain binary predictions of **all seven configurations**, seed 42, indices 0, 5, 11 and 17. It uses a 64 × 64 B13 context thumbnail and native 256 × 256 reference/prediction masks with per-scene IoU. The corresponding full-image evidence already in the repository is linked below (archive filename retained for traceability; not a byte-identical copy of the final manuscript panel).
 
-Figures 7–8 show test indices 0 and 17, seed 42, for A, D, E, B1 and B2. They were regenerated directly from archived probabilities and reference masks, with the same crop rule and displayed configurations as the Word manuscript. They are matched replacements, not byte-identical copies of its current images.
+![Full-image evidence corresponding to final Fig. 7](paper_figures/Supplement_S1_full_image_all_models.png)
 
-### Supplementary figures
+B1 has the highest IoU among the seven configurations in all four displayed scenes. At index 0, B1 and D achieve 0.3744 and 0.2105; at index 17, 0.5000 and 0.4523. The examples were selected by spacing, not model performance.
 
-![S1 — Full-image evaluation across all seven configurations](paper_figures/Supplement_S1_full_image_all_models.png)
+Final Fig. 8 shows the first and last test scenes (indices 0 and 17), with a common crop across all seven configurations per scene. The existing archive error panel shows five configurations and is retained as an earlier visualization, not the exact final Fig. 8. Green = TP; magenta = FP; orange = FN; black = TN.
 
-S1 includes processed final-frame B13 input, HRP reference, all seven predicted masks and per-image IoU at indices 0, 5, 11, 17 (seed 42), selected by spacing rather than performance.
+![Archived five-configuration error panel](paper_figures/Fig08_error_maps.png)
 
-![S2 — Probability maps](paper_figures/Supplement_S2_probability_maps.png)
+At index 0, B1 recovers 158 of 263 positive reference pixels versus 84 for D, with 159 versus 136 FP. At index 17, B1 recovers 218 of 282 versus 185 for D, with 154 versus 127 FP. These results explain higher B1 overlap despite additional false positives in these cases. The earlier cropped binary panel is also retained ([archive Fig. 7](paper_figures/Fig07_qualitative_masks.png)).
 
-![S3 — Mean per-scene IoU](paper_figures/Supplement_S3_scene_IoU.png)
+### Supplementary and additional visual evidence
+
+Final manuscript Supplementary Fig. S1 corresponds to the repository's mean per-scene IoU visualization (historical filename S3), spanning all 18 windows and three seeds.
+
+![Per-scene IoU evidence corresponding to final Supplementary Fig. S1](paper_figures/Supplement_S3_scene_IoU.png)
+
+The probability map panel is additional repository evidence, not a numbered supplementary figure in the final paper.
+
+![Additional probability maps](paper_figures/Supplement_S2_probability_maps.png)
 
 The supplementary audit recomputes TP, FP, FN, TN and IoU from prediction arrays for 378 model/seed/scene combinations (7 × 3 × 18). Confusion counts match the archived pooled and per-scene results. Undefined IoU for an empty union is recorded as NA. The scenes are temporally correlated; these are descriptive results, not 378 independent weather events.
 
@@ -161,6 +192,6 @@ Kaggle notebooks: [pilot](https://www.kaggle.com/code/niluhwiwiksrirahayu/st-hrp
 
 ## 7. Limitations and publication status
 
-The target is a satellite-display pseudo-label, not measured surface rainfall. The protocol excludes shared processed frames across partitions but does not establish independent-event/date generalization. Three seeds characterize training variability; they do not establish statistical significance or meteorological skill. The sampling/loss design is not fully factorial, and architecture comparisons change capacity and operators together. Synchronized inference latency and FLOPs are not reported. Source imagery redistribution rights and a fully anonymized reproduction package remain unverified.
+The target is a satellite-display pseudo-label, not measured surface rainfall. The protocol excludes shared processed frames across partitions but does not establish independent-event/date generalization. Three seeds characterize training variability; they do not establish statistical significance or meteorological skill. The sampling/loss design is not fully factorial, and architecture comparisons change capacity and operators together. Synchronized inference latency and FLOPs are not reported. The original [JMA Himawari display service](https://www.data.jma.go.jp/mscweb/data/himawari/list_r2w.html) and [JMA terms of use](https://www.data.jma.go.jp/mscweb/en/general/note.html) are documented. The terms permit reuse of covered content subject to attribution, identification of modifications and third-party-rights exclusions; permission for specific archived source files has not been independently established. The historical snapshot may not remain online. A fully anonymized reproduction package remains unavailable.
 
 Earlier experimental versions use different splits and optimization settings and must not be pooled with this benchmark. Version identifiers are retained only for repository traceability. The unpublished manuscript is not included. Cite the specific repository commit and approved manuscript metadata when available; consult the repository license before reuse.
