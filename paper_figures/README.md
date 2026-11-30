@@ -1,8 +1,20 @@
 # Manuscript figure archive
 
-Paper: *Sampling, Loss and Architecture Trade-offs in Himawari-Derived Heavy Rainfall Potential Segmentation over Indonesia*.
+Paper: *Sampling, Loss and Architecture Trade-offs in Himawari-Derived Heavy Rainfall Potential Segmentation: A Case Study over Indonesia*.
 
-Figures 1–6 and 9 were extracted directly from the approved pre-LaTeX Word manuscript. Figures 7–8 were regenerated from original archived probability arrays and reference masks (same two test indices and seed, same displayed configurations and crop rule), rather than inferred from rasterized error maps. They are scientifically matched replacements, not byte-identical to the current Word images. No training was repeated. The full unpublished manuscript is not included.
+This directory preserves the previously archived high-resolution figures and additional numerical visualizations. It is not a byte-identical export of the final submission. Figures 1–6 and 9 were extracted from the earlier approved pre-LaTeX Word manuscript. Archived figures 7–8 were regenerated from actual archived probabilities and reference masks for five configurations and two held-out scenes. No training was repeated. The full unpublished manuscript is not included.
+
+## Mapping to final submission
+
+| Final manuscript item | Corresponding repository evidence | Difference |
+|---|---|---|
+| Fig. 1–6, 9 | Corresponding archived figures below | Earlier high-resolution archive panels; final file identity not asserted |
+| Fig. 7 | [Full-image all-model panel](Supplement_S1_full_image_all_models.png) | Four fixed test indices (0, 5, 11, 17), seed 42, all seven configurations and per-image IoU. Final paper uses a 64 × 64 B13 context thumbnail and target time-code labels. |
+| Fig. 8 | [Earlier error panel](Fig08_error_maps.png) and [scene-level data](per_scene_verified.csv) | Final paper includes all seven configurations in a common crop per scene; archived panel includes five. Exact final panel is not archived here. |
+| Supplementary Fig. S1 | [Mean per-scene IoU](Supplement_S3_scene_IoU.png) | Historical filename S3 retained; final supplement numbers the per-scene analysis S1. |
+| Additional repository evidence | [Probability maps](Supplement_S2_probability_maps.png), [earlier cropped binary panel](Fig07_qualitative_masks.png) | Not separately numbered figures in the final submission. |
+
+Original archive filenames and descriptions below are retained for reproducibility. JMA attribution and limitations apply; no new image files have been redistributed in this documentation update.
 
 ## [Fig. 1 — dataset partition](Fig01_dataset_partition.png)
 
